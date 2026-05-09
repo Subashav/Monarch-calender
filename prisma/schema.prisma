@@ -1,0 +1,248 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// User model with team membership
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  image         String?
+  password      String?
+  role          UserRole  @default(USER)
+  
+  // Relations
+  teams         TeamMember[]
+  tasks         Task[]
+  assignedTasks Task[]    @relation("assignedTo")
+  comments      Comment[]
+  activities    Activity[]
+  notifications Notification[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum UserRole {
+  ADMIN
+  USER
+  GUEST
+}
+
+// Team workspace
+model Team {
+  id            String    @id @default(cuid())
+  name          String
+  description   String?
+  image         String?
+  
+  // Relations
+  members       TeamMember[]
+  tasks         Task[]
+  events        Event[]
+  activities    Activity[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Team membership with roles
+model TeamMember {
+  id            String    @id @default(cuid())
+  userId        String
+  teamId        String
+  role          TeamRole  @default(MEMBER)
+  
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team          Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@unique([userId, teamId])
+}
+
+enum TeamRole {
+  OWNER
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+// Task model with full management capabilities
+model Task {
+  id            String      @id @default(cuid())
+  title         String
+  description   String?
+  
+  // Status and priority
+  status        TaskStatus  @default(PENDING)
+  priority      Priority    @default(MEDIUM)
+  
+  // Dates
+  dueDate       DateTime?
+  startDate     DateTime?
+  completedAt   DateTime?
+  
+  // Relations
+  teamId        String
+  createdById   String
+  assignedToId  String?
+  
+  team          Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdBy     User        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  assignedTo    User?       @relation("assignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  
+  // Additional relations
+  tags          TaskTag[]
+  comments      Comment[]
+  attachments   Attachment[]
+  activities    Activity[]
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  ARCHIVED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// Task tags
+model Tag {
+  id            String    @id @default(cuid())
+  name          String
+  color         String    @default("#6366F1")
+  
+  tasks         TaskTag[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TaskTag {
+  id            String    @id @default(cuid())
+  taskId        String
+  tagId         String
+  
+  task          Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag           Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  
+  @@unique([taskId, tagId])
+}
+
+// Event model for calendar entries
+model Event {
+  id            String    @id @default(cuid())
+  title         String
+  description   String?
+  
+  startTime     DateTime
+  endTime       DateTime
+  allDay        Boolean   @default(false)
+  
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Comments on tasks
+model Comment {
+  id            String    @id @default(cuid())
+  content       String
+  
+  taskId        String
+  userId        String
+  
+  task          Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// File attachments
+model Attachment {
+  id            String    @id @default(cuid())
+  filename      String
+  url           String
+  size          Int?
+  type          String?
+  
+  taskId        String
+  task          Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+}
+
+// Activity log for real-time updates
+model Activity {
+  id            String        @id @default(cuid())
+  type          ActivityType
+  content       String?
+  
+  teamId        String
+  userId        String
+  taskId        String?
+  
+  team          Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task          Task?         @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  
+  createdAt     DateTime      @default(now())
+}
+
+enum ActivityType {
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_COMPLETED
+  TASK_ASSIGNED
+  TASK_DELETED
+  COMMENT_ADDED
+  TEAM_CREATED
+  MEMBER_JOINED
+  MEMBER_LEFT
+}
+
+// Notifications
+model Notification {
+  id            String            @id @default(cuid())
+  type          NotificationType
+  title         String
+  message       String
+  read          Boolean           @default(false)
+  
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  TASK_OVERDUE
+  COMMENT_ADDED
+  TEAM_INVITE
+  REMINDER
+}
